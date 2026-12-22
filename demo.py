@@ -9,7 +9,10 @@ from modules.report_service import status_summary, build_queue
 
 
 def run_demo(path="storage/demo_data.json"):
-    repo = Repository(Path(path))
+    demo_path = Path(path)
+    if demo_path.exists():
+        demo_path.unlink()
+    repo = Repository(demo_path)
 
     print("=== Сценарий 1: полный жизненный цикл ===")
     client = register_user(repo, "Иван", "ivan@example.com", "client")

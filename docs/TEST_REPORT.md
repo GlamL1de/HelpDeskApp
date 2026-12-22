@@ -1,7 +1,7 @@
 # TEST_REPORT
 
 - **Дата:** 22.12.2026
-- **Окружение:** Windows, Python 3.11+ (уточни свою версию: `python --version`)
+- **Окружение:** Windows, Python 3.15.2
 - **Команда:** `python -m unittest discover -s tests -v`
 - **Результат:** 10 тестов, 10 OK, ошибок нет
 - **Время выполнения:** 0.053 s
