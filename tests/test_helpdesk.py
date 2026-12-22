@@ -3,11 +3,12 @@ import unittest
 from pathlib import Path
 
 from storage.repository import Repository
-from modules.user_service import register_user
+from modules.user_service import register_user, update_user, delete_user
 from modules.ticket_service import (
-    create_ticket, assign_ticket, resolve_ticket, close_ticket, search_tickets
+    create_ticket, assign_ticket, resolve_ticket, close_ticket,
+    archive_ticket, update_ticket, search_tickets
 )
-from modules.comment_service import add_comment
+from modules.comment_service import add_comment, delete_comment
 from modules.report_service import build_queue
 
 
@@ -79,6 +80,69 @@ class HelpDeskTests(unittest.TestCase):
         close_ticket(self.repo, t.id)
         with self.assertRaises(ValueError):
             add_comment(self.repo, t.id, self.client.id, "Поздно")
+
+    def test_11_assign_missing_ticket(self):
+        with self.assertRaises(ValueError):
+            assign_ticket(self.repo, 999, self.agent.id)
+
+    def test_12_assign_not_new_ticket(self):
+        t = create_ticket(self.repo, self.client.id, "Тема", "Описание проблемы")
+        assign_ticket(self.repo, t.id, self.agent.id)
+        with self.assertRaises(ValueError):
+            assign_ticket(self.repo, t.id, self.agent.id)
+
+    def test_13_update_ticket(self):
+        t = create_ticket(self.repo, self.client.id, "Тема", "Описание проблемы")
+        update_ticket(self.repo, t.id, title="Новая тема", priority="high")
+        self.assertEqual(t.title, "Новая тема")
+        self.assertEqual(t.priority, "high")
+
+    def test_14_delete_user_with_tickets_forbidden(self):
+        create_ticket(self.repo, self.client.id, "Тема", "Описание проблемы")
+        with self.assertRaises(ValueError):
+            delete_user(self.repo, self.client.id)
+
+    def test_15_persistence_after_reload(self):
+        create_ticket(self.repo, self.client.id, "Тема", "Описание проблемы")
+        reloaded = Repository(self.repo.path)
+        self.assertEqual(len(reloaded.tickets), 1)
+        self.assertEqual(reloaded.tickets[0].title, "Тема")
+
+    def test_16_build_queue_excludes_closed(self):
+        t = create_ticket(self.repo, self.client.id, "Тема", "Описание проблемы")
+        assign_ticket(self.repo, t.id, self.agent.id)
+        resolve_ticket(self.repo, t.id, self.agent.id, "Готово")
+        close_ticket(self.repo, t.id)
+        self.assertEqual(build_queue(self.repo), [])
+
+    def test_17_create_duplicate_ticket_forbidden(self):
+        create_ticket(self.repo, self.client.id, "Тема", "Описание проблемы")
+        with self.assertRaises(ValueError):
+            create_ticket(self.repo, self.client.id, "Тема", "Другое описание")
+
+    def test_18_archive_only_closed(self):
+        t = create_ticket(self.repo, self.client.id, "Тема", "Описание проблемы")
+        with self.assertRaises(ValueError):
+            archive_ticket(self.repo, t.id)
+        assign_ticket(self.repo, t.id, self.agent.id)
+        resolve_ticket(self.repo, t.id, self.agent.id, "Готово")
+        close_ticket(self.repo, t.id)
+        archive_ticket(self.repo, t.id)
+        self.assertEqual(t.status, "archived")
+
+    def test_19_next_id_not_burned_on_error(self):
+        with self.assertRaises(ValueError):
+            create_ticket(self.repo, self.client.id, "", "Описание проблемы")
+        t = create_ticket(self.repo, self.client.id, "Тема", "Описание проблемы")
+        self.assertEqual(t.id, 1)
+
+    def test_20_update_closed_ticket_forbidden(self):
+        t = create_ticket(self.repo, self.client.id, "Тема", "Описание проблемы")
+        assign_ticket(self.repo, t.id, self.agent.id)
+        resolve_ticket(self.repo, t.id, self.agent.id, "Готово")
+        close_ticket(self.repo, t.id)
+        with self.assertRaises(ValueError):
+            update_ticket(self.repo, t.id, title="Новая")
 
 
 if __name__ == "__main__":
