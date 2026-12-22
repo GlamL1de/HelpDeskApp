@@ -1,0 +1,49 @@
+import json
+import os
+from pathlib import Path
+from typing import Dict, List
+
+from models import User, Ticket, Comment
+
+DATA_PATH = Path(__file__).parent / "data.json"
+
+
+class Repository:
+    def __init__(self, path: Path = DATA_PATH):
+        self.path = Path(path)
+        self.users: List[User] = []
+        self.tickets: List[Ticket] = []
+        self.comments: List[Comment] = []
+        self._next = {"user": 1, "ticket": 1, "comment": 1}
+        self.load()
+
+    def load(self):
+        if not self.path.exists():
+            return
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            self.users = [User.from_dict(x) for x in raw.get("users", [])]
+            self.tickets = [Ticket.from_dict(x) for x in raw.get("tickets", [])]
+            self.comments = [Comment.from_dict(x) for x in raw.get("comments", [])]
+            self._next = raw.get("next", {"user": 1, "ticket": 1, "comment": 1})
+        except Exception:
+            # не падаем на битом файле
+            self.users, self.tickets, self.comments = [], [], []
+            self._next = {"user": 1, "ticket": 1, "comment": 1}
+
+    def save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        raw = {
+            "users": [u.to_dict() for u in self.users],
+            "tickets": [t.to_dict() for t in self.tickets],
+            "comments": [c.to_dict() for c in self.comments],
+            "next": self._next,
+        }
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def next_id(self, kind: str) -> int:
+        val = self._next[kind]
+        self._next[kind] += 1
+        return val

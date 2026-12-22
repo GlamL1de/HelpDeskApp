@@ -1,0 +1,87 @@
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Optional
+
+VALID_ROLES = {"client", "agent", "admin"}
+VALID_STATUSES = {"new", "in_progress", "resolved", "closed"}
+VALID_PRIORITIES = {"low", "medium", "high"}
+
+
+def now_iso() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+@dataclass
+class User:
+    id: int
+    name: str
+    email: str
+    role: str = "client"
+
+    def __post_init__(self):
+        if not self.name or not self.name.strip():
+            raise ValueError("Имя пользователя не может быть пустым")
+        if "@" not in self.email or "." not in self.email:
+            raise ValueError("Некорректный email")
+        if self.role not in VALID_ROLES:
+            raise ValueError(f"Недопустимая роль: {self.role}")
+
+    def to_dict(self):
+        return {"id": self.id, "name": self.name, "email": self.email, "role": self.role}
+
+    @classmethod
+    def from_dict(cls, d):
+        return cls(**d)
+
+
+@dataclass
+class Ticket:
+    id: int
+    title: str
+    description: str
+    author_id: int
+    category: str = "general"
+    priority: str = "medium"
+    status: str = "new"
+    assignee_id: Optional[int] = None
+    created_at: str = field(default_factory=now_iso)
+    resolved_at: Optional[str] = None
+
+    def __post_init__(self):
+        if not self.title or not self.title.strip():
+            raise ValueError("Тема заявки не может быть пустой")
+        if not self.description or not self.description.strip():
+            raise ValueError("Описание заявки не может быть пустым")
+        if self.priority not in VALID_PRIORITIES:
+            raise ValueError(f"Недопустимый приоритет: {self.priority}")
+        if self.status not in VALID_STATUSES:
+            raise ValueError(f"Недопустимый статус: {self.status}")
+
+    def to_dict(self):
+        return self.__dict__.copy()
+
+    @classmethod
+    def from_dict(cls, d):
+        return cls(**d)
+
+
+@dataclass
+class Comment:
+    id: int
+    ticket_id: int
+    author_id: int
+    text: str
+    created_at: str = field(default_factory=now_iso)
+
+    def __post_init__(self):
+        if not self.text or not self.text.strip():
+            raise ValueError("Текст комментария не может быть пустым")
+        if len(self.text) > 500:
+            raise ValueError("Комментарий длиннее 500 символов")
+
+    def to_dict(self):
+        return self.__dict__.copy()
+
+    @classmethod
+    def from_dict(cls, d):
+        return cls(**d)
