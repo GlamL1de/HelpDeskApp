@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from typing import List
 
-from models import User, Ticket, Comment
+from models import User, Ticket, Comment, ActionLog
 
 DATA_PATH = Path(__file__).parent / "data.json"
 
@@ -14,7 +14,8 @@ class Repository:
         self.users: List[User] = []
         self.tickets: List[Ticket] = []
         self.comments: List[Comment] = []
-        self._next = {"user": 1, "ticket": 1, "comment": 1}
+        self.actions: List[ActionLog] = []
+        self._next = {"user": 1, "ticket": 1, "comment": 1, "action": 1}
         self.load()
 
     def load(self):
@@ -26,10 +27,13 @@ class Repository:
             self.users = [User.from_dict(x) for x in raw.get("users", [])]
             self.tickets = [Ticket.from_dict(x) for x in raw.get("tickets", [])]
             self.comments = [Comment.from_dict(x) for x in raw.get("comments", [])]
-            self._next = raw.get("next", {"user": 1, "ticket": 1, "comment": 1})
+            self.actions = [ActionLog.from_dict(x) for x in raw.get("actions", [])]
+            self._next = raw.get("next", {"user": 1, "ticket": 1, "comment": 1, "action": 1})
+            for k in ("user", "ticket", "comment", "action"):
+                self._next.setdefault(k, 1)
         except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
-            self.users, self.tickets, self.comments = [], [], []
-            self._next = {"user": 1, "ticket": 1, "comment": 1}
+            self.users, self.tickets, self.comments, self.actions = [], [], [], []
+            self._next = {"user": 1, "ticket": 1, "comment": 1, "action": 1}
             self.load_error = str(exc)
 
     def save(self):
@@ -38,6 +42,7 @@ class Repository:
             "users": [u.to_dict() for u in self.users],
             "tickets": [t.to_dict() for t in self.tickets],
             "comments": [c.to_dict() for c in self.comments],
+            "actions": [a.to_dict() for a in self.actions],
             "next": self._next,
         }
         tmp = self.path.with_suffix(".tmp")

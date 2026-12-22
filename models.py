@@ -85,3 +85,22 @@ class Comment:
     @classmethod
     def from_dict(cls, d):
         return cls(**d)
+
+@dataclass
+class ActionLog:
+    id: int
+    timestamp: str
+    action_type: str
+    entity_type: str
+    entity_id: Optional[int]
+    result: str
+    user_id: Optional[int] = None
+    before: Optional[dict] = None
+    after: Optional[dict] = None
+
+    def to_dict(self):
+        return self.__dict__.copy()
+
+    @classmethod
+    def from_dict(cls, d):
+        return cls(**d)

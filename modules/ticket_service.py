@@ -1,9 +1,17 @@
 from models import Ticket, VALID_PRIORITIES, now_iso
 from storage.repository import Repository
 from modules.helpers import require_user, require_ticket
+from modules.audit_service import log_action
 
 
-ACTIVE_STATUSES = ("new", "in_progress", "resolved")
+SORT_FIELDS = {
+    "id": lambda t: t.id,
+    "title": lambda t: t.title.lower(),
+    "priority": lambda t: {"low": 0, "medium": 1, "high": 2}[t.priority],
+    "status": lambda t: t.status,
+    "created_at": lambda t: t.created_at,
+    "resolved_at": lambda t: t.resolved_at or "",
+}
 
 
 def _check_duplicate_title(repo, author_id: int, title: str, exclude_id: int = None):
@@ -29,60 +37,73 @@ def create_ticket(repo: Repository, author_id: int, title: str, description: str
     _check_duplicate_title(repo, author_id, clean_title)
 
     draft = Ticket(
-        id=0,
-        title=clean_title,
-        description=description.strip(),
-        author_id=author_id,
-        category=category or "general",
-        priority=priority,
+        id=0, title=clean_title, description=description.strip(),
+        author_id=author_id, category=category or "general", priority=priority,
     )
     draft.id = repo.next_id("ticket")
     repo.tickets.append(draft)
+    log_action(repo, "create", "ticket", draft.id, "success",
+               user_id=author_id, after=draft.to_dict())
     repo.save()
     return draft
 
 
 def assign_ticket(repo: Repository, ticket_id: int, agent_id: int) -> Ticket:
-    """Алгоритм 1: взять заявку в работу."""
-    ticket = require_ticket(repo, ticket_id)
-    agent = require_user(repo, agent_id)
-
-    if agent.role not in ("agent", "admin"):
-        raise ValueError("Пользователь не является агентом")
-    if ticket.status != "new":
-        raise ValueError("Взять в работу можно только новую заявку")
-
-    ticket.assignee_id = agent.id
-    ticket.status = "in_progress"
-    repo.save()
-    return ticket
+    try:
+        ticket = require_ticket(repo, ticket_id)
+        agent = require_user(repo, agent_id)
+        if agent.role not in ("agent", "admin"):
+            raise ValueError("Пользователь не является агентом")
+        if ticket.status != "new":
+            raise ValueError("Взять в работу можно только новую заявку")
+        before = {"status": ticket.status, "assignee_id": ticket.assignee_id}
+        ticket.assignee_id = agent.id
+        ticket.status = "in_progress"
+        log_action(repo, "assign", "ticket", ticket.id, "success",
+                   user_id=agent.id, before=before,
+                   after={"status": ticket.status, "assignee_id": ticket.assignee_id})
+        repo.save()
+        return ticket
+    except ValueError as e:
+        log_action(repo, "assign", "ticket", ticket_id, f"error: {e}", user_id=agent_id)
+        repo.save()
+        raise
 
 
 def resolve_ticket(repo: Repository, ticket_id: int, agent_id: int, resolution_text: str) -> Ticket:
-    """Алгоритм 2: решить заявку."""
-    ticket = require_ticket(repo, ticket_id)
-    agent = require_user(repo, agent_id)
-
-    if ticket.status != "in_progress":
-        raise ValueError("Решить можно только заявку в работе")
-    if agent.role != "admin" and ticket.assignee_id != agent.id:
-        raise ValueError("Решить заявку может только назначенный агент или админ")
-    if not resolution_text or not resolution_text.strip():
-        raise ValueError("Нужен текст решения")
-    if len(resolution_text) > 500:
-        raise ValueError("Текст решения длиннее 500 символов")
-
-    ticket.status = "resolved"
-    ticket.resolved_at = now_iso()
-    repo.save()
-    return ticket
+    try:
+        ticket = require_ticket(repo, ticket_id)
+        agent = require_user(repo, agent_id)
+        if ticket.status != "in_progress":
+            raise ValueError("Решить можно только заявку в работе")
+        if agent.role != "admin" and ticket.assignee_id != agent.id:
+            raise ValueError("Решить заявку может только назначенный агент или админ")
+        if not resolution_text or not resolution_text.strip():
+            raise ValueError("Нужен текст решения")
+        if len(resolution_text) > 500:
+            raise ValueError("Текст решения длиннее 500 символов")
+        before = {"status": ticket.status, "resolved_at": ticket.resolved_at}
+        ticket.status = "resolved"
+        ticket.resolved_at = now_iso()
+        log_action(repo, "resolve", "ticket", ticket.id, "success",
+                   user_id=agent.id, before=before,
+                   after={"status": ticket.status, "resolved_at": ticket.resolved_at})
+        repo.save()
+        return ticket
+    except ValueError as e:
+        log_action(repo, "resolve", "ticket", ticket_id, f"error: {e}", user_id=agent_id)
+        repo.save()
+        raise
 
 
 def close_ticket(repo: Repository, ticket_id: int) -> Ticket:
     ticket = require_ticket(repo, ticket_id)
     if ticket.status != "resolved":
         raise ValueError("Закрыть можно только решённую заявку")
+    before = {"status": ticket.status}
     ticket.status = "closed"
+    log_action(repo, "close", "ticket", ticket.id, "success",
+               before=before, after={"status": ticket.status})
     repo.save()
     return ticket
 
@@ -91,7 +112,10 @@ def archive_ticket(repo: Repository, ticket_id: int) -> Ticket:
     ticket = require_ticket(repo, ticket_id)
     if ticket.status != "closed":
         raise ValueError("Архивировать можно только закрытую заявку")
+    before = {"status": ticket.status}
     ticket.status = "archived"
+    log_action(repo, "archive", "ticket", ticket.id, "success",
+               before=before, after={"status": ticket.status})
     repo.save()
     return ticket
 
@@ -118,16 +142,24 @@ def update_ticket(repo: Repository, ticket_id: int, *, title=None, description=N
 
     _check_duplicate_title(repo, ticket.author_id, new_title, exclude_id=ticket.id)
 
+    before = {"title": ticket.title, "description": ticket.description,
+              "category": ticket.category, "priority": ticket.priority}
     ticket.title = new_title
     ticket.description = new_desc
     ticket.category = new_category
     ticket.priority = new_priority
+    after = {"title": ticket.title, "description": ticket.description,
+             "category": ticket.category, "priority": ticket.priority}
+    log_action(repo, "update", "ticket", ticket.id, "success",
+               before=before, after=after)
     repo.save()
     return ticket
 
 
-def search_tickets(repo: Repository, status: str = None, category: str = None,
-                   priority: str = None, query: str = None):
+def search_tickets(repo: Repository, status=None, category=None, priority=None,
+                   author_id=None, assignee_id=None, query=None,
+                   date_from=None, date_to=None,
+                   sort_by=None, sort_order="asc"):
     result = list(repo.tickets)
     if status:
         result = [t for t in result if t.status == status]
@@ -135,7 +167,21 @@ def search_tickets(repo: Repository, status: str = None, category: str = None,
         result = [t for t in result if t.category == category]
     if priority:
         result = [t for t in result if t.priority == priority]
+    if author_id is not None:
+        result = [t for t in result if t.author_id == author_id]
+    if assignee_id is not None:
+        result = [t for t in result if t.assignee_id == assignee_id]
     if query:
         q = query.lower()
-        result = [t for t in result if q in t.title.lower() or q in t.description.lower()]
+        result = [t for t in result
+                  if q in t.title.lower()
+                  or q in t.description.lower()
+                  or q in (t.category or "").lower()]
+    if date_from:
+        result = [t for t in result if t.created_at >= date_from]
+    if date_to:
+        result = [t for t in result if t.created_at <= date_to]
+    if sort_by and sort_by in SORT_FIELDS:
+        reverse = (sort_order or "asc").lower() == "desc"
+        result.sort(key=SORT_FIELDS[sort_by], reverse=reverse)
     return result

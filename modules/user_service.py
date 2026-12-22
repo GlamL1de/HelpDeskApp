@@ -1,6 +1,7 @@
 from models import User
 from storage.repository import Repository
 from modules.helpers import require_user
+from modules.audit_service import log_action
 
 
 VALID_ROLES = ("client", "agent", "admin")
@@ -19,6 +20,8 @@ def register_user(repo: Repository, name: str, email: str, role: str = "client")
     draft = User(id=0, name=name.strip(), email=email.strip(), role=role)
     draft.id = repo.next_id("user")
     repo.users.append(draft)
+    log_action(repo, "create", "user", draft.id, "success",
+               user_id=draft.id, after=draft.to_dict())
     repo.save()
     return draft
 
@@ -50,9 +53,12 @@ def update_user(repo: Repository, user_id: int, *, name=None, email=None, role=N
     if any(u.id != user.id and u.email.lower() == new_email.lower() for u in repo.users):
         raise ValueError("Email уже используется")
 
+    before = {"name": user.name, "email": user.email, "role": user.role}
     user.name = new_name
     user.email = new_email
     user.role = new_role
+    after = {"name": user.name, "email": user.email, "role": user.role}
+    log_action(repo, "update", "user", user.id, "success", before=before, after=after)
     repo.save()
     return user
 
@@ -63,5 +69,7 @@ def delete_user(repo: Repository, user_id: int) -> None:
         raise ValueError("Нельзя удалить пользователя: у него есть заявки")
     if any(c.author_id == user_id for c in repo.comments):
         raise ValueError("Нельзя удалить пользователя: у него есть комментарии")
+    log_action(repo, "delete", "user", user.id, "success",
+               before={"name": user.name, "email": user.email, "role": user.role})
     repo.users.remove(user)
     repo.save()

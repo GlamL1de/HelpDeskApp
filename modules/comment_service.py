@@ -1,3 +1,4 @@
+from modules.audit_service import log_action
 from models import Comment
 from storage.repository import Repository
 from modules.helpers import require_user, require_ticket, require_comment
@@ -17,6 +18,8 @@ def add_comment(repo: Repository, ticket_id: int, author_id: int, text: str) -> 
     draft = Comment(id=0, ticket_id=ticket_id, author_id=author_id, text=text.strip())
     draft.id = repo.next_id("comment")
     repo.comments.append(draft)
+    log_action(repo, "create", "comment", draft.id, "success",
+               user_id=author_id, after={"ticket_id": ticket_id, "text": draft.text})
     repo.save()
     return draft
 
@@ -32,4 +35,6 @@ def count_comments(repo: Repository, ticket_id: int) -> int:
 def delete_comment(repo: Repository, comment_id: int) -> None:
     comment = require_comment(repo, comment_id)
     repo.comments.remove(comment)
+    log_action(repo, "delete", "comment", comment.id, "success",
+               before={"ticket_id": comment.ticket_id, "text": comment.text})
     repo.save()
