@@ -1,0 +1,4 @@
+title,description,author_id,category,priority
+Не работает принтер,Принтер не печатает после обновления,3,hardware,high
+Медленный интернет,Скорость упала до 1 Мбит/с,3,network,medium
+Забыл пароль,Не могу войти в учётную запись,3,access,low

@@ -1,0 +1,5 @@
+title,description,author_id,category,priority
+,Пустая тема,3,general,medium
+Короткое описание,abc,3,general,medium
+Несуществующий автор,Описание проблемы,999,general,medium
+Неверный приоритет,Описание проблемы,3,general,urgent
