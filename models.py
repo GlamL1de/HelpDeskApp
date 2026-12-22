@@ -17,6 +17,9 @@ class User:
     name: str
     email: str
     role: str = "client"
+    username: Optional[str] = None
+    password_hash: Optional[str] = None
+    is_blocked: bool = False
 
     def __post_init__(self):
         if not self.name or not self.name.strip():
@@ -25,13 +28,25 @@ class User:
             raise ValueError("Некорректный email")
         if self.role not in VALID_ROLES:
             raise ValueError(f"Недопустимая роль: {self.role}")
+        if (self.username is None) != (self.password_hash is None):
+            raise ValueError("username и password_hash должны быть заданы вместе")
 
     def to_dict(self):
-        return {"id": self.id, "name": self.name, "email": self.email, "role": self.role}
+        return {
+            "id": self.id, "name": self.name, "email": self.email,
+            "role": self.role, "username": self.username,
+            "password_hash": self.password_hash, "is_blocked": self.is_blocked,
+        }
 
     @classmethod
     def from_dict(cls, d):
-        return cls(**d)
+        return cls(
+            id=d["id"], name=d["name"], email=d["email"],
+            role=d.get("role", "client"),
+            username=d.get("username"),
+            password_hash=d.get("password_hash"),
+            is_blocked=d.get("is_blocked", False),
+        )
 
 
 @dataclass
@@ -86,6 +101,7 @@ class Comment:
     def from_dict(cls, d):
         return cls(**d)
 
+
 @dataclass
 class ActionLog:
     id: int
@@ -97,6 +113,23 @@ class ActionLog:
     user_id: Optional[int] = None
     before: Optional[dict] = None
     after: Optional[dict] = None
+
+    def to_dict(self):
+        return self.__dict__.copy()
+
+    @classmethod
+    def from_dict(cls, d):
+        return cls(**d)
+
+
+@dataclass
+class Notification:
+    id: int
+    user_id: int
+    event_type: str
+    message: str
+    created_at: str = field(default_factory=now_iso)
+    is_read: bool = False
 
     def to_dict(self):
         return self.__dict__.copy()

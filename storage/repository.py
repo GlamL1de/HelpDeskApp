@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from typing import List
 
-from models import User, Ticket, Comment, ActionLog
+from models import User, Ticket, Comment, ActionLog, Notification
 
 DATA_PATH = Path(__file__).parent / "data.json"
 
@@ -15,7 +15,9 @@ class Repository:
         self.tickets: List[Ticket] = []
         self.comments: List[Comment] = []
         self.actions: List[ActionLog] = []
-        self._next = {"user": 1, "ticket": 1, "comment": 1, "action": 1}
+        self.notifications: List[Notification] = []
+        self._next = {"user": 1, "ticket": 1, "comment": 1,
+                      "action": 1, "notification": 1}
         self.load()
 
     def load(self):
@@ -28,12 +30,17 @@ class Repository:
             self.tickets = [Ticket.from_dict(x) for x in raw.get("tickets", [])]
             self.comments = [Comment.from_dict(x) for x in raw.get("comments", [])]
             self.actions = [ActionLog.from_dict(x) for x in raw.get("actions", [])]
-            self._next = raw.get("next", {"user": 1, "ticket": 1, "comment": 1, "action": 1})
-            for k in ("user", "ticket", "comment", "action"):
+            self.notifications = [Notification.from_dict(x)
+                                  for x in raw.get("notifications", [])]
+            self._next = raw.get("next", {"user": 1, "ticket": 1, "comment": 1,
+                                          "action": 1, "notification": 1})
+            for k in ("user", "ticket", "comment", "action", "notification"):
                 self._next.setdefault(k, 1)
         except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
-            self.users, self.tickets, self.comments, self.actions = [], [], [], []
-            self._next = {"user": 1, "ticket": 1, "comment": 1, "action": 1}
+            self.users, self.tickets, self.comments = [], [], []
+            self.actions, self.notifications = [], []
+            self._next = {"user": 1, "ticket": 1, "comment": 1,
+                          "action": 1, "notification": 1}
             self.load_error = str(exc)
 
     def save(self):
@@ -43,6 +50,7 @@ class Repository:
             "tickets": [t.to_dict() for t in self.tickets],
             "comments": [c.to_dict() for c in self.comments],
             "actions": [a.to_dict() for a in self.actions],
+            "notifications": [n.to_dict() for n in self.notifications],
             "next": self._next,
         }
         tmp = self.path.with_suffix(".tmp")

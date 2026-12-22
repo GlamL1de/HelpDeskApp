@@ -1,5 +1,6 @@
 """Генерация 30+ заявок для демонстрации поиска, фильтрации, аналитики."""
 import random
+from modules.user_service import register_account
 from datetime import datetime, timedelta
 from pathlib import Path
 from storage.repository import Repository
@@ -29,10 +30,14 @@ def seed(path="storage/seed_data.json", count=35):
         p.unlink()
     repo = Repository(p)
 
-    client = register_user(repo, "Клиент", "client@example.com", "client")
-    agent1 = register_user(repo, "Агент 1", "agent1@example.com", "agent")
-    agent2 = register_user(repo, "Агент 2", "agent2@example.com", "agent")
-    admin = register_user(repo, "Админ", "admin@example.com", "admin")
+    client = register_account(repo, "client", "client123",
+                              "Клиент", "client@example.com", "client")
+    agent1 = register_account(repo, "agent1", "agent123",
+                              "Агент 1", "agent1@example.com", "agent")
+    agent2 = register_account(repo, "agent2", "agent123",
+                              "Агент 2", "agent2@example.com", "agent")
+    admin = register_account(repo, "admin", "admin123",
+                             "Админ", "admin@example.com", "admin")
 
     base_date = datetime.now() - timedelta(days=30)
 
