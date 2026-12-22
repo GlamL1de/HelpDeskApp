@@ -57,3 +57,36 @@
 ### Документация
 - `README.md` обновлён: стек, установка, запуск, структура, функционал.
 - Добавлены скриншоты в `docs/screenshots/`.
+
+## КТ6 — журнал действий, поиск, фильтры, сортировка
+
+### Новый функционал
+- Сущность `ActionLog` в `models.py`, хранение в `repo.actions`.
+- `modules/audit_service.py`: `log_action`, `list_actions` с фильтрами.
+- Логирование в `ticket_service`, `user_service`, `comment_service`, with before/after.
+- `search_tickets`: фильтры `author_id`, `assignee_id`, `date_from`, `date_to`; сортировка `sort_by` и `sort_order`.
+
+## КТ7 — аналитика
+
+### Новый функционал
+- `modules/analytics_service.py`: total, by_status, by_priority, by_category, avg_resolution_hours, agent_performance, per_day, open_rate.
+- Поддержка периода `date_from`/`date_to`.
+
+## КТ8 — экспорт
+
+### Новый функционал
+- `modules/export_service.py`: `tickets_to_csv`, `tickets_to_xlsx`, `users_to_csv`, `actions_to_csv`, `analytics_report_to_csv`.
+- UTF-8 BOM для кириллицы в Excel, русские названия столбцов.
+
+## КТ9 — UI, тестовые данные, документация
+
+### Новый функционал
+- Streamlit-страницы «Аналитика» и «Журнал».
+- На «Заявках»: сортировка, дополнительные фильтры, счётчик, экспорт, пустое состояние.
+- Подтверждение удаления пользователя.
+- `scripts/seed_data.py` — 35 заявок.
+- 8 новых тестов (21–28).
+
+### Результаты
+- 28 тестов, 28 OK.
+- README и TEST_REPORT обновлены.

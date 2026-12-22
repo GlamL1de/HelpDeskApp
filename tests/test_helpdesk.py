@@ -10,6 +10,12 @@ from modules.ticket_service import (
 )
 from modules.comment_service import add_comment, delete_comment
 from modules.report_service import build_queue
+from modules.analytics_service import (
+    total_tickets, tickets_by_status, average_resolution_hours,
+    tickets_per_day, analytics_report, open_rate,
+)
+from modules.export_service import tickets_to_csv, analytics_report_to_csv
+from modules.audit_service import list_actions
 
 
 class HelpDeskTests(unittest.TestCase):
@@ -58,7 +64,6 @@ class HelpDeskTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             add_comment(self.repo, t.id, self.client.id, "   ")
 
-    # 3 граничных
     def test_8_comment_length_500_ok_501_fail(self):
         t = create_ticket(self.repo, self.client.id, "Тема", "Описание проблемы")
         add_comment(self.repo, t.id, self.client.id, "x" * 500)
@@ -143,6 +148,58 @@ class HelpDeskTests(unittest.TestCase):
         close_ticket(self.repo, t.id)
         with self.assertRaises(ValueError):
             update_ticket(self.repo, t.id, title="Новая")
+
+    def test_21_sort_desc(self):
+        t1 = create_ticket(self.repo, self.client.id, "A", "Описание один", priority="low")
+        t2 = create_ticket(self.repo, self.client.id, "B", "Описание два", priority="high")
+        res = search_tickets(self.repo, sort_by="priority", sort_order="desc")
+        self.assertEqual(res[0].id, t2.id)
+
+    def test_22_multi_filter(self):
+        create_ticket(self.repo, self.client.id, "Принтер", "Не печатает",
+                      priority="high", category="hardware")
+        create_ticket(self.repo, self.client.id, "Почта", "Не приходит письмо",
+                      priority="low", category="software")
+        res = search_tickets(self.repo, priority="high", category="hardware")
+        self.assertEqual(len(res), 1)
+
+    def test_23_analytics_total_and_status(self):
+        create_ticket(self.repo, self.client.id, "A", "Описание один")
+        create_ticket(self.repo, self.client.id, "B", "Описание два")
+        self.assertEqual(total_tickets(self.repo), 2)
+        self.assertEqual(tickets_by_status(self.repo).get("new"), 2)
+
+    def test_24_analytics_avg_resolution(self):
+        t = create_ticket(self.repo, self.client.id, "A", "Описание один")
+        assign_ticket(self.repo, t.id, self.agent.id)
+        resolve_ticket(self.repo, t.id, self.agent.id, "Готово")
+        self.assertEqual(average_resolution_hours(self.repo), 0.0)  # мгновенно
+
+    def test_25_export_csv_headers(self):
+        create_ticket(self.repo, self.client.id, "A", "Описание один")
+        csv_bytes = tickets_to_csv(self.repo.tickets)
+        text = csv_bytes.decode("utf-8-sig")
+        self.assertIn("Тема", text)
+        self.assertIn("Статус", text)
+
+    def test_26_audit_log_on_create(self):
+        t = create_ticket(self.repo, self.client.id, "A", "Описание один")
+        actions = list_actions(self.repo, action_type="create",
+                               entity_type="ticket", entity_id=t.id)
+        self.assertEqual(len(actions), 1)
+        self.assertEqual(actions[0].result, "success")
+
+    def test_27_audit_log_persists_after_reload(self):
+        t = create_ticket(self.repo, self.client.id, "A", "Описание один")
+        reloaded = Repository(self.repo.path)
+        self.assertGreaterEqual(len(reloaded.actions), 1)
+
+    def test_28_audit_before_after_on_update(self):
+        t = create_ticket(self.repo, self.client.id, "A", "Описание один")
+        update_ticket(self.repo, t.id, title="B")
+        actions = list_actions(self.repo, action_type="update",
+                               entity_type="ticket", entity_id=t.id)
+        self.assertTrue(any(a.before and a.after for a in actions))
 
 
 if __name__ == "__main__":
