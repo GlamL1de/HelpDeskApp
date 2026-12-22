@@ -7,6 +7,7 @@ venv/
 storage/data.json
 storage/demo_data.json
 storage/seed_data.json
+storage/backups/
 *.log
 .idea/
 .vscode/
