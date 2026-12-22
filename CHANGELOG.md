@@ -90,3 +90,45 @@
 ### Результаты
 - 28 тестов, 28 OK.
 - README и TEST_REPORT обновлены.
+
+## КТ10 — аутентификация и управление пользователями
+
+### Новый функционал
+- `User`: поля `username`, `password_hash`, `is_blocked`.
+- `modules/auth_service.py`: PBKDF2-SHA256 хэширование (`hash_password`, `verify_password`).
+- `register_account` — регистрация с логином и паролем.
+- `authenticate` — проверка логина/пароля/блокировки.
+- `change_password` — смена пароля с проверкой старого.
+- `block_user`, `unblock_user`, `change_role`.
+- Проверка уникальности логина.
+- `scripts/seed_data.py` создаёт пользователей с паролями.
+
+### Проверка
+- 19 новых тестов (29–47) в `tests/test_auth_rbac.py`, все проходят.
+
+## КТ11 — роли и разграничение прав
+
+### Новый функционал
+- `modules/rbac.py`: матрица прав `PERMISSIONS`, `has_permission`, `require_permission`.
+- Проверки на уровне бизнес-логики: `assign/resolve/close/archive/update/block/change_role/delete`.
+- `docs/PERMISSIONS.md` — матрица прав.
+
+## КТ12 — персонализация и админ-панель
+
+### Новый функционал
+- `search_tickets(..., viewer=...)`: client — свои, agent — назначенные/свои/новые, admin — все.
+- `list_users_filtered`, `user_statistics`.
+- Streamlit-страница «Админ-панель»: поиск, роли, блокировка, удаление, активность.
+- Защита от блокировки/понижения/удаления последнего активного администратора.
+
+## КТ13 — уведомления
+
+### Новый функционал
+- Сущность `Notification` в `models.py`, хранение в `repo.notifications`.
+- `modules/notification_service.py`: `create_notification`, `get_notifications`, `unread_count`, `mark_read`, `mark_all_read`.
+- Автоматические уведомления: `ticket_assigned`, `ticket_resolved`, `ticket_closed`, `comment_added`.
+- Страница «Уведомления» с фильтром, счётчиком и «Отметить все прочитанными».
+- Уведомления сохраняются после перезапуска.
+
+### Документация
+- `docs/PERMISSIONS.md`, `docs/ER.md`, обновлён `README.md`.

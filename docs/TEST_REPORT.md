@@ -3,12 +3,31 @@
 - **Дата:** 22.12.2026
 - **Окружение:** Windows, Python 3.15.2
 - **Команда:** `python -m unittest discover -s tests -v`
-- **Результат:** 28 тестов, 28 OK, ошибок нет
-- **Время выполнения:** 0.135 s
+- **Результат:** 47 тестов, 47 OK, ошибок нет
+- **Время выполнения:** 2.211 s
 
 ## Результаты выполнения
 
 ```text
+test_29_password_not_plain (test_auth_rbac.AuthRbacTests.test_29_password_not_plain) ... ok
+test_30_authenticate_ok (test_auth_rbac.AuthRbacTests.test_30_authenticate_ok) ... ok
+test_31_authenticate_wrong_password (test_auth_rbac.AuthRbacTests.test_31_authenticate_wrong_password) ... ok
+test_32_authenticate_unknown_user (test_auth_rbac.AuthRbacTests.test_32_authenticate_unknown_user) ... ok
+test_33_duplicate_username_rejected (test_auth_rbac.AuthRbacTests.test_33_duplicate_username_rejected) ... ok
+test_34_blocked_user_cannot_login (test_auth_rbac.AuthRbacTests.test_34_blocked_user_cannot_login) ... ok
+test_35_unblock_restores_login (test_auth_rbac.AuthRbacTests.test_35_unblock_restores_login) ... ok
+test_36_change_password (test_auth_rbac.AuthRbacTests.test_36_change_password) ... ok
+test_37_change_password_wrong_old (test_auth_rbac.AuthRbacTests.test_37_change_password_wrong_old) ... ok
+test_38_has_permission_matrix (test_auth_rbac.AuthRbacTests.test_38_has_permission_matrix) ... ok
+test_39_require_permission_raises (test_auth_rbac.AuthRbacTests.test_39_require_permission_raises) ... ok
+test_40_cannot_block_last_admin (test_auth_rbac.AuthRbacTests.test_40_cannot_block_last_admin) ... ok
+test_41_cannot_demote_last_admin (test_auth_rbac.AuthRbacTests.test_41_cannot_demote_last_admin) ... ok
+test_42_client_sees_only_own (test_auth_rbac.AuthRbacTests.test_42_client_sees_only_own) ... ok
+test_43_admin_sees_all (test_auth_rbac.AuthRbacTests.test_43_admin_sees_all) ... ok
+test_44_notification_on_assign (test_auth_rbac.AuthRbacTests.test_44_notification_on_assign) ... ok
+test_45_unread_count (test_auth_rbac.AuthRbacTests.test_45_unread_count) ... ok
+test_46_mark_all_read (test_auth_rbac.AuthRbacTests.test_46_mark_all_read) ... ok
+test_47_notification_persists (test_auth_rbac.AuthRbacTests.test_47_notification_persists) ... ok
 test_10_closed_ticket_no_comment (test_helpdesk.HelpDeskTests.test_10_closed_ticket_no_comment) ... ok
 test_11_assign_missing_ticket (test_helpdesk.HelpDeskTests.test_11_assign_missing_ticket) ... ok
 test_12_assign_not_new_ticket (test_helpdesk.HelpDeskTests.test_12_assign_not_new_ticket) ... ok
@@ -39,7 +58,7 @@ test_8_comment_length_500_ok_501_fail (test_helpdesk.HelpDeskTests.test_8_commen
 test_9_empty_queue_and_repeat_resolve (test_helpdesk.HelpDeskTests.test_9_empty_queue_and_repeat_resolve) ... ok
 
 ----------------------------------------------------------------------
-Ran 28 tests in 0.135s
+Ran 47 tests in 2.211s
 
 OK
 ```
@@ -76,6 +95,25 @@ OK
 | 26 | Журнал: create ticket | Аудит | 1 запись | PASS |
 | 27 | Журнал сохраняется после reload | Хранение | ≥1 | PASS |
 | 28 | Журнал: before/after update | Аудит | есть before/after | PASS |
+| 29 | Пароль не в открытом виде | Безопасность | pbkdf2_sha256$... | PASS |
+| 30 | Аутентификация с корректными данными | Корректный | user | PASS |
+| 31 | Аутентификация с неверным паролем | Некорректный | ValueError | PASS |
+| 32 | Аутентификация неизвестного пользователя | Некорректный | ValueError | PASS |
+| 33 | Дубликат логина | Бизнес-правило | ValueError | PASS |
+| 34 | Вход заблокированного пользователя | Бизнес-правило | ValueError | PASS |
+| 35 | Разблокировка восстанавливает вход | Корректный | user | PASS |
+| 36 | Смена пароля | Корректный | новый пароль | PASS |
+| 37 | Смена пароля с неверным старым | Некорректный | ValueError | PASS |
+| 38 | Матрица прав | RBAC | true/false | PASS |
+| 39 | require_permission бросает | RBAC | PermissionError | PASS |
+| 40 | Нельзя заблокировать последнего админа | Защита | ValueError | PASS |
+| 41 | Нельзя понизить последнего админа | Защита | ValueError | PASS |
+| 42 | Клиент видит только свои | Персонализация | 1 заявка | PASS |
+| 43 | Админ видит все | Персонализация | 2 заявки | PASS |
+| 44 | Уведомление при назначении | Уведомления | ticket_assigned | PASS |
+| 45 | Счётчик непрочитанных | Уведомления | 1 | PASS |
+| 46 | Отметить все прочитанными | Уведомления | 1 / 0 | PASS |
+| 47 | Уведомления сохраняются после reload | Хранение | 1 | PASS |
 
 ## Проверка демо-запуска
 
