@@ -2,6 +2,8 @@ from models import Ticket, VALID_PRIORITIES, now_iso
 from storage.repository import Repository
 from modules.helpers import require_user, require_ticket
 from modules.audit_service import log_action
+from modules.notification_service import create_notification
+from modules.rbac import require_permission
 
 
 SORT_FIELDS = {
@@ -14,6 +16,19 @@ SORT_FIELDS = {
 }
 
 
+def _filter_for_viewer(tickets, viewer):
+    if viewer is None or viewer.role == "admin":
+        return tickets
+    if viewer.role == "client":
+        return [t for t in tickets if t.author_id == viewer.id]
+    if viewer.role == "agent":
+        return [t for t in tickets
+                if t.assignee_id == viewer.id
+                or t.author_id == viewer.id
+                or (t.status == "new" and t.assignee_id is None)]
+    return tickets
+
+
 def _check_duplicate_title(repo, author_id: int, title: str, exclude_id: int = None):
     for t in repo.tickets:
         if exclude_id is not None and t.id == exclude_id:
@@ -24,7 +39,10 @@ def _check_duplicate_title(repo, author_id: int, title: str, exclude_id: int = N
 
 
 def create_ticket(repo: Repository, author_id: int, title: str, description: str,
-                  category: str = "general", priority: str = "medium") -> Ticket:
+                  category: str = "general", priority: str = "medium",
+                  actor=None) -> Ticket:
+    if actor is not None:
+        require_permission(actor.role, "ticket.create")
     require_user(repo, author_id)
     if not title or not title.strip():
         raise ValueError("Тема обязательна")
@@ -48,7 +66,10 @@ def create_ticket(repo: Repository, author_id: int, title: str, description: str
     return draft
 
 
-def assign_ticket(repo: Repository, ticket_id: int, agent_id: int) -> Ticket:
+def assign_ticket(repo: Repository, ticket_id: int, agent_id: int,
+                  actor=None) -> Ticket:
+    if actor is not None:
+        require_permission(actor.role, "ticket.assign")
     try:
         ticket = require_ticket(repo, ticket_id)
         agent = require_user(repo, agent_id)
@@ -62,6 +83,8 @@ def assign_ticket(repo: Repository, ticket_id: int, agent_id: int) -> Ticket:
         log_action(repo, "assign", "ticket", ticket.id, "success",
                    user_id=agent.id, before=before,
                    after={"status": ticket.status, "assignee_id": ticket.assignee_id})
+        create_notification(repo, agent.id, "ticket_assigned",
+                            f"Вам назначена заявка #{ticket.id}: {ticket.title}")
         repo.save()
         return ticket
     except ValueError as e:
@@ -70,7 +93,10 @@ def assign_ticket(repo: Repository, ticket_id: int, agent_id: int) -> Ticket:
         raise
 
 
-def resolve_ticket(repo: Repository, ticket_id: int, agent_id: int, resolution_text: str) -> Ticket:
+def resolve_ticket(repo: Repository, ticket_id: int, agent_id: int,
+                   resolution_text: str, actor=None) -> Ticket:
+    if actor is not None:
+        require_permission(actor.role, "ticket.resolve")
     try:
         ticket = require_ticket(repo, ticket_id)
         agent = require_user(repo, agent_id)
@@ -88,6 +114,9 @@ def resolve_ticket(repo: Repository, ticket_id: int, agent_id: int, resolution_t
         log_action(repo, "resolve", "ticket", ticket.id, "success",
                    user_id=agent.id, before=before,
                    after={"status": ticket.status, "resolved_at": ticket.resolved_at})
+        if ticket.author_id != agent.id:
+            create_notification(repo, ticket.author_id, "ticket_resolved",
+                                f"Заявка #{ticket.id} решена")
         repo.save()
         return ticket
     except ValueError as e:
@@ -96,7 +125,9 @@ def resolve_ticket(repo: Repository, ticket_id: int, agent_id: int, resolution_t
         raise
 
 
-def close_ticket(repo: Repository, ticket_id: int) -> Ticket:
+def close_ticket(repo: Repository, ticket_id: int, actor=None) -> Ticket:
+    if actor is not None:
+        require_permission(actor.role, "ticket.close")
     ticket = require_ticket(repo, ticket_id)
     if ticket.status != "resolved":
         raise ValueError("Закрыть можно только решённую заявку")
@@ -104,11 +135,16 @@ def close_ticket(repo: Repository, ticket_id: int) -> Ticket:
     ticket.status = "closed"
     log_action(repo, "close", "ticket", ticket.id, "success",
                before=before, after={"status": ticket.status})
+    if ticket.author_id != (actor.id if actor else None):
+        create_notification(repo, ticket.author_id, "ticket_closed",
+                            f"Заявка #{ticket.id} закрыта")
     repo.save()
     return ticket
 
 
-def archive_ticket(repo: Repository, ticket_id: int) -> Ticket:
+def archive_ticket(repo: Repository, ticket_id: int, actor=None) -> Ticket:
+    if actor is not None:
+        require_permission(actor.role, "ticket.archive")
     ticket = require_ticket(repo, ticket_id)
     if ticket.status != "closed":
         raise ValueError("Архивировать можно только закрытую заявку")
@@ -121,8 +157,13 @@ def archive_ticket(repo: Repository, ticket_id: int) -> Ticket:
 
 
 def update_ticket(repo: Repository, ticket_id: int, *, title=None, description=None,
-                  category=None, priority=None) -> Ticket:
+                  category=None, priority=None, actor=None) -> Ticket:
     ticket = require_ticket(repo, ticket_id)
+    if actor is not None:
+        if ticket.author_id == actor.id:
+            require_permission(actor.role, "ticket.update_own")
+        else:
+            require_permission(actor.role, "ticket.update_any")
     if ticket.status in ("closed", "archived"):
         raise ValueError("Нельзя редактировать закрытую или архивную заявку")
 
@@ -151,7 +192,7 @@ def update_ticket(repo: Repository, ticket_id: int, *, title=None, description=N
     after = {"title": ticket.title, "description": ticket.description,
              "category": ticket.category, "priority": ticket.priority}
     log_action(repo, "update", "ticket", ticket.id, "success",
-               before=before, after=after)
+               user_id=actor.id if actor else None, before=before, after=after)
     repo.save()
     return ticket
 
@@ -159,8 +200,10 @@ def update_ticket(repo: Repository, ticket_id: int, *, title=None, description=N
 def search_tickets(repo: Repository, status=None, category=None, priority=None,
                    author_id=None, assignee_id=None, query=None,
                    date_from=None, date_to=None,
-                   sort_by=None, sort_order="asc"):
+                   sort_by=None, sort_order="asc", viewer=None):
     result = list(repo.tickets)
+    if viewer is not None:
+        result = _filter_for_viewer(result, viewer)
     if status:
         result = [t for t in result if t.status == status]
     if category:
