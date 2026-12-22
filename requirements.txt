@@ -1,2 +1,3 @@
 pytest
 streamlit>=1.30
+openpyxl
