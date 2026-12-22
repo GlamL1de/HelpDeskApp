@@ -16,12 +16,13 @@ def agent_load(repo: Repository):
 
 
 def build_queue(repo: Repository, priority: str = None):
-    """Второй вспомогательный алгоритм: очередь заявок с обработкой пустых коллекций."""
+    """Очередь активных заявок: исключает closed и archived."""
     if priority and priority not in ("low", "medium", "high"):
         raise ValueError("Некорректный приоритет")
-    tickets = repo.tickets
+    tickets = [t for t in repo.tickets if t.status not in ("closed", "archived")]
+    if priority:
+        tickets = [t for t in tickets if t.priority == priority]
     if not tickets:
         return []
     order = {"high": 0, "medium": 1, "low": 2}
-    filtered = [t for t in tickets if (priority is None or t.priority == priority)]
-    return sorted(filtered, key=lambda t: (order[t.priority], t.id))
+    return sorted(tickets, key=lambda t: (order[t.priority], t.id))

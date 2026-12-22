@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Optional
 
 VALID_ROLES = {"client", "agent", "admin"}
-VALID_STATUSES = {"new", "in_progress", "resolved", "closed"}
+VALID_STATUSES = {"new", "in_progress", "resolved", "closed", "archived"}
 VALID_PRIORITIES = {"low", "medium", "high"}
 
 

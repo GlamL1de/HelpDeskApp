@@ -9,3 +9,4 @@ storage/demo_data.json
 *.log
 .idea/
 .vscode/
+.streamlit/

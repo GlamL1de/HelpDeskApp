@@ -1,7 +1,7 @@
 import json
 import os
 from pathlib import Path
-from typing import Dict, List
+from typing import List
 
 from models import User, Ticket, Comment
 
@@ -18,6 +18,7 @@ class Repository:
         self.load()
 
     def load(self):
+        self.load_error = None
         if not self.path.exists():
             return
         try:
@@ -26,10 +27,10 @@ class Repository:
             self.tickets = [Ticket.from_dict(x) for x in raw.get("tickets", [])]
             self.comments = [Comment.from_dict(x) for x in raw.get("comments", [])]
             self._next = raw.get("next", {"user": 1, "ticket": 1, "comment": 1})
-        except Exception:
-            # не падаем на битом файле
+        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             self.users, self.tickets, self.comments = [], [], []
             self._next = {"user": 1, "ticket": 1, "comment": 1}
+            self.load_error = str(exc)
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)

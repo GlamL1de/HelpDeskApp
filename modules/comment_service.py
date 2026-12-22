@@ -1,27 +1,24 @@
 from models import Comment
 from storage.repository import Repository
+from modules.helpers import require_user, require_ticket, require_comment
 
 
 def add_comment(repo: Repository, ticket_id: int, author_id: int, text: str) -> Comment:
-    ticket = next((t for t in repo.tickets if t.id == ticket_id), None)
-    author = next((u for u in repo.users if u.id == author_id), None)
+    ticket = require_ticket(repo, ticket_id)
+    require_user(repo, author_id)
 
-    if ticket is None:
-        raise ValueError("Заявка не найдена")
-    if author is None:
-        raise ValueError("Автор не найден")
-    if ticket.status == "closed":
-        raise ValueError("Нельзя комментировать закрытую заявку")
+    if ticket.status in ("closed", "archived"):
+        raise ValueError("Нельзя комментировать закрытую или архивную заявку")
+    if not text or not text.strip():
+        raise ValueError("Текст комментария не может быть пустым")
+    if len(text.strip()) > 500:
+        raise ValueError("Комментарий длиннее 500 символов")
 
-    comment = Comment(
-        id=repo.next_id("comment"),
-        ticket_id=ticket_id,
-        author_id=author_id,
-        text=text.strip(),
-    )
-    repo.comments.append(comment)
+    draft = Comment(id=0, ticket_id=ticket_id, author_id=author_id, text=text.strip())
+    draft.id = repo.next_id("comment")
+    repo.comments.append(draft)
     repo.save()
-    return comment
+    return draft
 
 
 def get_ticket_comments(repo: Repository, ticket_id: int):
@@ -30,3 +27,9 @@ def get_ticket_comments(repo: Repository, ticket_id: int):
 
 def count_comments(repo: Repository, ticket_id: int) -> int:
     return len(get_ticket_comments(repo, ticket_id))
+
+
+def delete_comment(repo: Repository, comment_id: int) -> None:
+    comment = require_comment(repo, comment_id)
+    repo.comments.remove(comment)
+    repo.save()
