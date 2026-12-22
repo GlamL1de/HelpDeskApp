@@ -4,6 +4,13 @@ import pandas as pd
 from types import SimpleNamespace
 from datetime import datetime, time
 
+from modules.import_service import preview_tickets_import, apply_tickets_import
+from modules.bulk_service import (
+    bulk_assign_tickets, bulk_close_tickets, bulk_change_priority,
+)
+from modules.backup_service import (
+    create_backup, list_backups, verify_backup, restore_backup,
+)
 from modules.audit_service import list_actions
 from modules.analytics_service import analytics_report
 from modules.export_service import (
@@ -107,12 +114,17 @@ def main():
     pages = ["Заявки", "Уведомления", "Профиль"]
     if has_permission(viewer.role, "analytics.view"):
         pages.append("Аналитика")
+    if has_permission(viewer.role, "ticket.assign"):
+        pages.append("Массовые операции")
+    if has_permission(viewer.role, "ticket.assign"):
+        pages.append("Импорт")
     if has_permission(viewer.role, "user.read_all"):
         pages.append("Пользователи")
     if has_permission(viewer.role, "journal.view"):
         pages.append("Журнал")
     if viewer.role == "admin":
         pages.append("Админ-панель")
+        pages.append("Резервные копии")
 
     page = st.sidebar.radio("Раздел", pages)
 
@@ -124,10 +136,16 @@ def main():
         profile_page(repo, viewer)
     elif page == "Аналитика":
         analytics_page(repo, viewer)
+    elif page == "Массовые операции":
+        bulk_page(repo, viewer)
+    elif page == "Импорт":
+        import_page(repo, viewer)
     elif page == "Пользователи":
         users_page(repo, viewer)
     elif page == "Журнал":
         journal_page(repo)
+    elif page == "Резервные копии":
+        backups_page(repo, viewer)
     elif page == "Админ-панель":
         admin_page(repo, viewer)
 
@@ -588,6 +606,189 @@ def journal_page(repo):
                   for a in actions])
     st.download_button("Экспорт журнала (CSV)", actions_to_csv(actions),
                        file_name="journal.csv", mime="text/csv")
+
+
+def bulk_page(repo, viewer):
+    st.header("Массовые операции")
+    tickets = search_tickets(repo, viewer=viewer)
+    if not tickets:
+        st.info("Нет доступных заявок.")
+        return
+
+    ids = st.multiselect(
+        "Выберите заявки",
+        options=[t.id for t in tickets],
+        format_func=lambda tid: next(
+            (f"#{t.id} {t.title} [{t.status}]" for t in tickets if t.id == tid),
+            str(tid)),
+    )
+    st.caption(f"Выбрано: {len(ids)}")
+    if not ids:
+        return
+
+    op = st.selectbox("Операция",
+                      ["Взять в работу", "Закрыть", "Изменить приоритет"])
+
+    if op == "Взять в работу":
+        if not has_permission(viewer.role, "ticket.assign"):
+            st.error("Нет прав на назначение заявок")
+            return
+        agents = [u for u in list_users(repo)
+                  if u.role in ("agent", "admin") and not u.is_blocked]
+        if not agents:
+            st.info("Нет доступных агентов")
+            return
+        agent = st.selectbox("Агент", agents,
+                             format_func=lambda u: f"{u.id}: {u.name}")
+        confirm = st.checkbox("Подтвердить операцию")
+        if st.button("Применить", key="bulk_apply_assign"):
+            if not confirm:
+                st.warning("Отметьте чекбокс подтверждения")
+            else:
+                result = bulk_assign_tickets(repo, ids, agent.id, actor=viewer)
+                st.success(f"Успешно: {len(result['ok'])}, "
+                           f"ошибок: {len(result['failed'])}")
+                for f in result["failed"]:
+                    st.warning(f"#{f['id']}: {f['error']}")
+                st.rerun()
+
+    elif op == "Закрыть":
+        if not has_permission(viewer.role, "ticket.close"):
+            st.error("Нет прав на закрытие заявок")
+            return
+        confirm = st.checkbox("Подтвердить операцию")
+        if st.button("Применить", key="bulk_apply_close"):
+            if not confirm:
+                st.warning("Отметьте чекбокс подтверждения")
+            else:
+                result = bulk_close_tickets(repo, ids, actor=viewer)
+                st.success(f"Успешно: {len(result['ok'])}, "
+                           f"ошибок: {len(result['failed'])}")
+                for f in result["failed"]:
+                    st.warning(f"#{f['id']}: {f['error']}")
+                st.rerun()
+
+    else:  # priority
+        if not has_permission(viewer.role, "ticket.update_any"):
+            st.error("Нет прав на изменение заявок")
+            return
+        priority = st.selectbox("Новый приоритет", ["low", "medium", "high"])
+        confirm = st.checkbox("Подтвердить операцию")
+        if st.button("Применить", key="bulk_apply_priority"):
+            if not confirm:
+                st.warning("Отметьте чекбокс подтверждения")
+            else:
+                result = bulk_change_priority(repo, ids, priority, actor=viewer)
+                st.success(f"Успешно: {len(result['ok'])}, "
+                           f"ошибок: {len(result['failed'])}")
+                for f in result["failed"]:
+                    st.warning(f"#{f['id']}: {f['error']}")
+                st.rerun()
+
+
+def import_page(repo, viewer):
+    st.header("Импорт заявок из CSV")
+    st.caption("Ожидаемые колонки: title, description, author_id, "
+               "category (опционально), priority (опционально).")
+
+    uploaded = st.file_uploader("CSV файл", type=["csv"])
+    if uploaded is None:
+        return
+
+    try:
+        text = uploaded.getvalue().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        st.error("Файл не в кодировке UTF-8")
+        return
+
+    preview = preview_tickets_import(repo, text)
+    if not preview["ok"]:
+        st.error(preview["error"])
+        return
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Всего строк", preview["total"])
+    c2.metric("К импорту", preview["valid_count"])
+    c3.metric("Ошибок", preview["error_count"])
+    c4.metric("Дубликатов", preview["duplicate_count"])
+
+    if preview["valid"]:
+        st.subheader("Предпросмотр — будут импортированы")
+        st.dataframe([{k: v for k, v in row.items() if k != "row"}
+                      for row in preview["valid"]])
+
+    if preview["errors"]:
+        st.subheader("Ошибки (строки будут пропущены)")
+        st.dataframe(preview["errors"])
+
+    if preview["duplicates"]:
+        st.subheader("Дубликаты (строки будут пропущены)")
+        st.dataframe(preview["duplicates"])
+
+    if preview["valid_count"] == 0:
+        st.info("Нет строк для импорта.")
+        return
+
+    confirm = st.checkbox("Подтвердить импорт")
+    if st.button("Импортировать", key="import_apply"):
+        if not confirm:
+            st.warning("Отметьте чекбокс подтверждения")
+        else:
+            result = apply_tickets_import(repo, preview["valid"], actor=viewer)
+            st.success(f"Импортировано: {result['created']}")
+            if result["errors"]:
+                st.error(f"Ошибок при импорте: {len(result['errors'])}")
+                st.dataframe(result["errors"])
+            st.rerun()
+
+
+def backups_page(repo, viewer):
+    st.header("Резервные копии")
+
+    if st.button("Создать резервную копию"):
+        try:
+            result = create_backup(repo, actor=viewer)
+            st.success(f"Копия создана: {Path(result['path']).name} "
+                       f"({result['size']} байт)")
+            st.rerun()
+        except PermissionError as e:
+            st.error(str(e))
+
+    backups = list_backups()
+    if not backups:
+        st.info("Резервных копий нет.")
+        return
+
+    st.caption(f"Всего копий: {len(backups)}")
+    st.dataframe([{"Имя": b["name"], "Изменён": b["modified"],
+                   "Размер": b["size"]} for b in backups])
+
+    names = [b["name"] for b in backups]
+    selected_name = st.selectbox("Выберите копию", names)
+    selected = next(b for b in backups if b["name"] == selected_name)
+
+    ok, msg = verify_backup(selected["path"])
+    if ok:
+        st.success("Файл копии корректен")
+    else:
+        st.error(f"Файл копии некорректен: {msg}")
+
+    confirm = st.checkbox("Подтвердить восстановление",
+                          key=f"confirm_restore_{selected_name}")
+    if st.button("Восстановить", key=f"restore_{selected_name}"):
+        if not ok:
+            st.error("Восстановление невозможно: файл повреждён")
+        elif not confirm:
+            st.warning("Отметьте чекбокс подтверждения")
+        else:
+            try:
+                result = restore_backup(repo, selected["path"], actor=viewer)
+                st.success(f"Восстановлено из {selected_name}. "
+                           f"Создана страховая копия: "
+                           f"{Path(result['safety_backup']).name}")
+                st.rerun()
+            except (ValueError, PermissionError) as e:
+                st.error(str(e))
 
 
 if __name__ == "__main__":

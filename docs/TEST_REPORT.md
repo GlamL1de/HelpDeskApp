@@ -3,8 +3,8 @@
 - **Дата:** 22.12.2026
 - **Окружение:** Windows, Python 3.15.2
 - **Команда:** `python -m unittest discover -s tests -v`
-- **Результат:** 47 тестов, 47 OK, ошибок нет
-- **Время выполнения:** 2.211 s
+- **Результат:** 60 тестов, 60 OK, ошибок нет
+- **Время выполнения:** 3.259 s
 
 ## Результаты выполнения
 
@@ -56,9 +56,22 @@ test_6_client_cannot_assign (test_helpdesk.HelpDeskTests.test_6_client_cannot_as
 test_7_comment_empty (test_helpdesk.HelpDeskTests.test_7_comment_empty) ... ok
 test_8_comment_length_500_ok_501_fail (test_helpdesk.HelpDeskTests.test_8_comment_length_500_ok_501_fail) ... ok
 test_9_empty_queue_and_repeat_resolve (test_helpdesk.HelpDeskTests.test_9_empty_queue_and_repeat_resolve) ... ok
+test_48_import_valid_csv (test_import_bulk_backup.ImportBulkBackupTests.test_48_import_valid_csv) ... ok
+test_49_import_empty_file (test_import_bulk_backup.ImportBulkBackupTests.test_49_import_empty_file) ... ok
+test_50_import_missing_columns (test_import_bulk_backup.ImportBulkBackupTests.test_50_import_missing_columns) ... ok
+test_51_import_empty_field (test_import_bulk_backup.ImportBulkBackupTests.test_51_import_empty_field) ... ok
+test_52_import_duplicate (test_import_bulk_backup.ImportBulkBackupTests.test_52_import_duplicate) ... ok
+test_53_import_nonexistent_author (test_import_bulk_backup.ImportBulkBackupTests.test_53_import_nonexistent_author) ... ok
+test_54_bulk_assign_success (test_import_bulk_backup.ImportBulkBackupTests.test_54_bulk_assign_success) ... ok
+test_55_bulk_assign_partial (test_import_bulk_backup.ImportBulkBackupTests.test_55_bulk_assign_partial) ... ok
+test_56_bulk_without_permission (test_import_bulk_backup.ImportBulkBackupTests.test_56_bulk_without_permission) ... ok
+test_57_bulk_close_and_priority (test_import_bulk_backup.ImportBulkBackupTests.test_57_bulk_close_and_priority) ... ok
+test_58_create_backup (test_import_bulk_backup.ImportBulkBackupTests.test_58_create_backup) ... ok
+test_59_restore_backup (test_import_bulk_backup.ImportBulkBackupTests.test_59_restore_backup) ... ok
+test_60_verify_backup_valid_and_corrupt (test_import_bulk_backup.ImportBulkBackupTests.test_60_verify_backup_valid_and_corrupt) ... ok
 
 ----------------------------------------------------------------------
-Ran 47 tests in 2.211s
+Ran 60 tests in 3.259s
 
 OK
 ```
@@ -114,6 +127,19 @@ OK
 | 45 | Счётчик непрочитанных | Уведомления | 1 | PASS |
 | 46 | Отметить все прочитанными | Уведомления | 1 / 0 | PASS |
 | 47 | Уведомления сохраняются после reload | Хранение | 1 | PASS |
+| 48 | Импорт корректного CSV | Импорт | 2 создано | PASS |
+| 49 | Импорт пустого файла | Формат | ошибка | PASS |
+| 50 | Отсутствуют обязательные колонки | Формат | ошибка | PASS |
+| 51 | Пустое поле в строке | Импорт | 1 ошибка | PASS |
+| 52 | Повторный импорт | Дубликаты | 1 дубль | PASS |
+| 53 | Несуществующий автор | Бизнес-правило | 1 ошибка | PASS |
+| 54 | Массовое назначение — успех | Массовая | 2 ok | PASS |
+| 55 | Массовое назначение — частичный отказ | Массовая | 1 ok / 1 fail | PASS |
+| 56 | Массовая операция без прав | RBAC | PermissionError | PASS |
+| 57 | Массовая смена приоритета + закрытие | Массовая | 2 ok / 0 ok | PASS |
+| 58 | Создание резервной копии | Бэкап | файл создан | PASS |
+| 59 | Восстановление из копии | Бэкап | 1 заявка | PASS |
+| 60 | Проверка копии: корректная и повреждённая | Бэкап | ok / fail | PASS |
 
 ## Проверка демо-запуска
 
