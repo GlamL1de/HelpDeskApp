@@ -29,7 +29,7 @@ from modules.rbac import has_permission
 from storage.repository import Repository
 from modules.ticket_service import (
     create_ticket, assign_ticket, resolve_ticket, close_ticket,
-    archive_ticket, update_ticket, search_tickets,
+    archive_ticket, restore_ticket, update_ticket, search_tickets,
 )
 from modules.comment_service import add_comment, get_ticket_comments, delete_comment
 from modules.report_service import status_summary, priority_summary, build_queue, agent_load
@@ -87,6 +87,11 @@ def main():
     if "user_id" not in st.session_state:
         login_screen(repo)
         return
+
+    if viewer.role == "admin":
+        pages.append("Админ-панель")
+        pages.append("Резервные копии")
+        pages.append("Архив")
 
     try:
         viewer = get_user(repo, st.session_state["user_id"])
@@ -148,6 +153,8 @@ def main():
         backups_page(repo, viewer)
     elif page == "Админ-панель":
         admin_page(repo, viewer)
+    elif page == "Архив":
+        archive_page(repo, viewer)
 
 
 def tickets_page(repo, viewer):
@@ -158,8 +165,9 @@ def tickets_page(repo, viewer):
         return
 
     col1, col2, col3, col4 = st.columns(4)
-    status = col1.selectbox("Статус", ["Все", "new", "in_progress",
-                                       "resolved", "closed", "archived"])
+    status_options = ["Все (без архивных)", "new", "in_progress",
+                      "resolved", "closed", "archived"]
+    status = col1.selectbox("Статус", status_options)
     priority = col2.selectbox("Приоритет", ["Все", "low", "medium", "high"])
     category = col3.text_input("Категория")
     query = col4.text_input("Поиск по теме/описанию")
@@ -174,8 +182,10 @@ def tickets_page(repo, viewer):
     sort_order = col7.selectbox("Порядок", ["asc", "desc"])
 
     filters = {}
-    if status != "Все":
+    if status not in ("Все (без архивных)", "archived"):
         filters["status"] = status
+    elif status == "archived":
+        filters["status"] = "archived"
     if priority != "Все":
         filters["priority"] = priority
     if category.strip():
@@ -185,8 +195,9 @@ def tickets_page(repo, viewer):
     if author != "Все":
         filters["author_id"] = author
 
+    include_archived = (status == "archived")
     tickets = search_tickets(repo, sort_by=sort_by, sort_order=sort_order,
-                             viewer=viewer, **filters)
+                             viewer=viewer, include_archived=include_archived, **filters)
 
     st.caption(f"Найдено: {len(tickets)}")
 
@@ -287,13 +298,32 @@ def tickets_page(repo, viewer):
                 st.error(str(e))
 
     if ticket.status == "closed" and has_permission(viewer.role, "ticket.archive"):
+        confirm_archive = cols[2].checkbox("Подтвердить архивирование",
+                                           key=f"confirm_archive_{ticket.id}")
         if cols[2].button("Архивировать", key=f"archive_{ticket.id}"):
-            try:
-                archive_ticket(repo, ticket.id, actor=viewer)
-                st.success("Заявка архивирована")
-                st.rerun()
-            except (ValueError, PermissionError) as e:
-                st.error(str(e))
+            if not confirm_archive:
+                st.warning("Отметьте чекбокс подтверждения")
+            else:
+                try:
+                    archive_ticket(repo, ticket.id, actor=viewer)
+                    st.success("Заявка архивирована")
+                    st.rerun()
+                except (ValueError, PermissionError) as e:
+                    st.error(str(e))
+
+    if ticket.status == "archived" and has_permission(viewer.role, "ticket.restore"):
+        confirm_restore = cols[3].checkbox("Подтвердить восстановление",
+                                           key=f"confirm_restore_{ticket.id}")
+        if cols[3].button("Восстановить", key=f"restore_{ticket.id}"):
+            if not confirm_restore:
+                st.warning("Отметьте чекбокс подтверждения")
+            else:
+                try:
+                    restore_ticket(repo, ticket.id, actor=viewer)
+                    st.success("Заявка восстановлена")
+                    st.rerun()
+                except (ValueError, PermissionError) as e:
+                    st.error(str(e))
 
     if ticket.status not in ("closed", "archived") and (
             viewer.role == "admin" or ticket.author_id == viewer.id
@@ -504,7 +534,8 @@ def admin_page(repo, viewer):
 def analytics_page(repo, viewer):
     st.header("Аналитика")
 
-    visible_tickets = search_tickets(repo, viewer=viewer)
+    include_archived = st.checkbox("Учитывать архивные заявки")
+    visible_tickets = search_tickets(repo, viewer=viewer, include_archived=include_archived)
     scoped = SimpleNamespace(tickets=visible_tickets)
 
     col1, col2 = st.columns(2)
@@ -786,6 +817,60 @@ def backups_page(repo, viewer):
                 st.success(f"Восстановлено из {selected_name}. "
                            f"Создана страховая копия: "
                            f"{Path(result['safety_backup']).name}")
+                st.rerun()
+            except (ValueError, PermissionError) as e:
+                st.error(str(e))
+
+
+def archive_page(repo, viewer):
+    st.header("Архив заявок")
+    users = list_users(repo)
+
+    col1, col2, col3 = st.columns(3)
+    category = col1.text_input("Категория")
+    priority = col2.selectbox("Приоритет", ["Все", "low", "medium", "high"])
+    author = col3.selectbox("Автор", ["Все"] + [u.id for u in users],
+                            format_func=lambda x: "Все" if x == "Все"
+                            else next((u.name for u in users if u.id == x), str(x)))
+
+    filters = {"status": "archived"}
+    if category.strip():
+        filters["category"] = category.strip()
+    if priority != "Все":
+        filters["priority"] = priority
+    if author != "Все":
+        filters["author_id"] = author
+
+    tickets = search_tickets(repo, viewer=viewer, include_archived=True, **filters)
+    st.caption(f"Найдено: {len(tickets)}")
+
+    if not tickets:
+        st.info("Архивных заявок нет.")
+        return
+
+    st.dataframe([
+        {"ID": t.id, "Тема": t.title, "Статус": t.status,
+         "Приоритет": t.priority, "Категория": t.category,
+         "Автор": t.author_id, "Архивирована": t.archived_at}
+        for t in tickets
+    ])
+
+    selected_id = st.selectbox("Выберите заявку", [t.id for t in tickets])
+    ticket = next(t for t in tickets if t.id == selected_id)
+
+    st.write(f"**Тема:** {ticket.title}")
+    st.write(f"**Описание:** {ticket.description}")
+    st.write(f"**Архивирована:** {ticket.archived_at}")
+
+    confirm = st.checkbox("Подтвердить восстановление",
+                          key=f"confirm_restore_archive_{ticket.id}")
+    if st.button("Восстановить", key=f"restore_archive_{ticket.id}"):
+        if not confirm:
+            st.warning("Отметьте чекбокс подтверждения")
+        else:
+            try:
+                restore_ticket(repo, ticket.id, actor=viewer)
+                st.success("Заявка восстановлена")
                 st.rerun()
             except (ValueError, PermissionError) as e:
                 st.error(str(e))

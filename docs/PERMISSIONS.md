@@ -33,6 +33,7 @@
 | export.tickets_own | ✓ | — | — |
 | export.tickets_assigned | — | ✓ | — |
 | export.tickets_all | — | — | ✓ |
+| ticket.restore | — | — | ✓ |
 
 ## Персонализация
 

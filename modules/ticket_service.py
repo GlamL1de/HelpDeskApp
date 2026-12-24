@@ -146,12 +146,36 @@ def archive_ticket(repo: Repository, ticket_id: int, actor=None) -> Ticket:
     if actor is not None:
         require_permission(actor.role, "ticket.archive")
     ticket = require_ticket(repo, ticket_id)
+    if ticket.status == "archived":
+        raise ValueError("Заявка уже в архиве")
     if ticket.status != "closed":
         raise ValueError("Архивировать можно только закрытую заявку")
-    before = {"status": ticket.status}
+    before = {"status": ticket.status, "archived_at": ticket.archived_at}
     ticket.status = "archived"
+    ticket.archived_at = now_iso()
     log_action(repo, "archive", "ticket", ticket.id, "success",
-               before=before, after={"status": ticket.status})
+               user_id=actor.id if actor else None,
+               before=before,
+               after={"status": ticket.status, "archived_at": ticket.archived_at})
+    repo.save()
+    return ticket
+
+
+def restore_ticket(repo: Repository, ticket_id: int, actor=None) -> Ticket:
+    if actor is not None:
+        require_permission(actor.role, "ticket.restore")
+    ticket = require_ticket(repo, ticket_id)
+    if ticket.status != "archived":
+        raise ValueError("Заявка не в архиве")
+    if not any(u.id == ticket.author_id for u in repo.users):
+        raise ValueError("Нельзя восстановить: автор заявки не найден")
+    before = {"status": ticket.status, "archived_at": ticket.archived_at}
+    ticket.status = "closed"
+    ticket.archived_at = None
+    log_action(repo, "restore", "ticket", ticket.id, "success",
+               user_id=actor.id if actor else None,
+               before=before,
+               after={"status": ticket.status, "archived_at": ticket.archived_at})
     repo.save()
     return ticket
 
@@ -198,10 +222,12 @@ def update_ticket(repo: Repository, ticket_id: int, *, title=None, description=N
 
 
 def search_tickets(repo: Repository, status=None, category=None, priority=None,
-                   author_id=None, assignee_id=None, query=None,
-                   date_from=None, date_to=None,
-                   sort_by=None, sort_order="asc", viewer=None):
+                   author_id=None, assignee_id=None, query=None, date_from=None, 
+                   date_to=None,sort_by=None, sort_order="asc", viewer=None, 
+                   include_archived=False):
     result = list(repo.tickets)
+    if not include_archived and status != "archived":
+        result = [t for t in result if t.status != "archived"]
     if viewer is not None:
         result = _filter_for_viewer(result, viewer)
     if status:

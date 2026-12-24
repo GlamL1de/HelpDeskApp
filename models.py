@@ -40,13 +40,7 @@ class User:
 
     @classmethod
     def from_dict(cls, d):
-        return cls(
-            id=d["id"], name=d["name"], email=d["email"],
-            role=d.get("role", "client"),
-            username=d.get("username"),
-            password_hash=d.get("password_hash"),
-            is_blocked=d.get("is_blocked", False),
-        )
+        return cls(**d)
 
 
 @dataclass
@@ -61,6 +55,7 @@ class Ticket:
     assignee_id: Optional[int] = None
     created_at: str = field(default_factory=now_iso)
     resolved_at: Optional[str] = None
+    archived_at: Optional[str] = None
 
     def __post_init__(self):
         if not self.title or not self.title.strip():
@@ -77,6 +72,8 @@ class Ticket:
 
     @classmethod
     def from_dict(cls, d):
+        d = dict(d)
+        d.setdefault("archived_at", None)
         return cls(**d)
 
 

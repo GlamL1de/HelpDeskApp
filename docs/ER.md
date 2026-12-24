@@ -29,6 +29,7 @@ erDiagram
         string status
         string created_at
         string resolved_at
+        string archived_at
     }
     COMMENT {
         int id PK

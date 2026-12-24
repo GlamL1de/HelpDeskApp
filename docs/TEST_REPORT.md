@@ -3,12 +3,23 @@
 - **Дата:** 22.12.2026
 - **Окружение:** Windows, Python 3.15.2
 - **Команда:** `python -m unittest discover -s tests -v`
-- **Результат:** 60 тестов, 60 OK, ошибок нет
-- **Время выполнения:** 3.259 s
+- **Результат:** 71 тест, 71 OK, ошибок нет
+- **Время выполнения:** 4.126 s
 
 ## Результаты выполнения
 
 ```text
+test_61_archive_closed_ticket (test_archive_restore.ArchiveRestoreTests.test_61_archive_closed_ticket) ... ok
+test_62_restore_archived_ticket (test_archive_restore.ArchiveRestoreTests.test_62_restore_archived_ticket) ... ok
+test_63_archive_not_closed_forbidden (test_archive_restore.ArchiveRestoreTests.test_63_archive_not_closed_forbidden) ... ok
+test_64_archive_already_archived_forbidden (test_archive_restore.ArchiveRestoreTests.test_64_archive_already_archived_forbidden) ... ok
+test_65_restore_not_archived_forbidden (test_archive_restore.ArchiveRestoreTests.test_65_restore_not_archived_forbidden) ... ok
+test_66_restore_author_deleted_conflict (test_archive_restore.ArchiveRestoreTests.test_66_restore_author_deleted_conflict) ... ok
+test_67_archive_persists_after_reload (test_archive_restore.ArchiveRestoreTests.test_67_archive_persists_after_reload) ... ok
+test_68_archive_without_permission (test_archive_restore.ArchiveRestoreTests.test_68_archive_without_permission) ... ok
+test_69_restore_without_permission (test_archive_restore.ArchiveRestoreTests.test_69_restore_without_permission) ... ok
+test_70_archived_hidden_by_default (test_archive_restore.ArchiveRestoreTests.test_70_archived_hidden_by_default) ... ok
+test_71_history_preserved (test_archive_restore.ArchiveRestoreTests.test_71_history_preserved) ... ok
 test_29_password_not_plain (test_auth_rbac.AuthRbacTests.test_29_password_not_plain) ... ok
 test_30_authenticate_ok (test_auth_rbac.AuthRbacTests.test_30_authenticate_ok) ... ok
 test_31_authenticate_wrong_password (test_auth_rbac.AuthRbacTests.test_31_authenticate_wrong_password) ... ok
@@ -71,7 +82,7 @@ test_59_restore_backup (test_import_bulk_backup.ImportBulkBackupTests.test_59_re
 test_60_verify_backup_valid_and_corrupt (test_import_bulk_backup.ImportBulkBackupTests.test_60_verify_backup_valid_and_corrupt) ... ok
 
 ----------------------------------------------------------------------
-Ran 60 tests in 3.259s
+Ran 71 tests in 4.126s
 
 OK
 ```
@@ -140,6 +151,17 @@ OK
 | 58 | Создание резервной копии | Бэкап | файл создан | PASS |
 | 59 | Восстановление из копии | Бэкап | 1 заявка | PASS |
 | 60 | Проверка копии: корректная и повреждённая | Бэкап | ok / fail | PASS |
+| 61 | Архивирование closed заявки | Архивирование | archived + archived_at | PASS |
+| 62 | Восстановление из архива | Восстановление | closed, archived_at=None | PASS |
+| 63 | Архивирование не closed | Ограничение | ValueError | PASS |
+| 64 | Повторное архивирование | Ограничение | ValueError | PASS |
+| 65 | Восстановление не архивной | Ограничение | ValueError | PASS |
+| 66 | Восстановление при удалённом авторе | Конфликт | ValueError | PASS |
+| 67 | Архив сохраняется после reload | Хранение | archived | PASS |
+| 68 | Архивирование без прав | RBAC | PermissionError | PASS |
+| 69 | Восстановление без прав | RBAC | PermissionError | PASS |
+| 70 | Архивные скрыты по умолчанию | Поиск | не в списке | PASS |
+| 71 | История сохраняется | Журнал/связи | комментарии и записи есть | PASS |
 
 ## Проверка демо-запуска
 

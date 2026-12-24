@@ -15,7 +15,7 @@ PERMISSIONS = {
     "admin": {
         "ticket.create", "ticket.read_own", "ticket.read_all",
         "ticket.assign", "ticket.resolve", "ticket.close", "ticket.archive",
-        "ticket.update_any", "ticket.comment",
+        "ticket.restore", "ticket.update_any", "ticket.comment",
         "user.manage", "user.block", "user.change_role", "user.read_all",
         "user.edit_own", "user.password_own",
         "notifications.own", "export.tickets_all",
