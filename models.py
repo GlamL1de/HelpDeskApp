@@ -56,6 +56,7 @@ class Ticket:
     created_at: str = field(default_factory=now_iso)
     resolved_at: Optional[str] = None
     archived_at: Optional[str] = None
+    resolution_text: Optional[str] = None
 
     def __post_init__(self):
         if not self.title or not self.title.strip():
@@ -74,6 +75,7 @@ class Ticket:
     def from_dict(cls, d):
         d = dict(d)
         d.setdefault("archived_at", None)
+        d.setdefault("resolution_text", None)
         return cls(**d)
 
 

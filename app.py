@@ -88,11 +88,6 @@ def main():
         login_screen(repo)
         return
 
-    if viewer.role == "admin":
-        pages.append("Админ-панель")
-        pages.append("Резервные копии")
-        pages.append("Архив")
-
     try:
         viewer = get_user(repo, st.session_state["user_id"])
     except ValueError:
@@ -130,6 +125,7 @@ def main():
     if viewer.role == "admin":
         pages.append("Админ-панель")
         pages.append("Резервные копии")
+        pages.append("Архив")
 
     page = st.sidebar.radio("Раздел", pages)
 
@@ -259,10 +255,13 @@ def tickets_page(repo, viewer):
     st.write(f"**Автор:** {ticket.author_id} | **Исполнитель:** {ticket.assignee_id}")
     st.write(ticket.description)
 
+    if ticket.resolution_text:
+        st.write(f"**Текст решения:** {ticket.resolution_text}")
+
     cols = st.columns(4)
 
     if ticket.status == "new" and has_permission(viewer.role, "ticket.assign"):
-        agents = [u for u in users if u.role in ("agent", "admin")]
+        agents = [u for u in users if u.role in ("agent", "admin") and not u.is_blocked]
         if agents:
             agent = cols[0].selectbox("Агент", agents,
                                       format_func=lambda u: f"{u.id}: {u.name}",
@@ -699,7 +698,7 @@ def bulk_page(repo, viewer):
                     st.warning(f"#{f['id']}: {f['error']}")
                 st.rerun()
 
-    else:  # priority
+    else:
         if not has_permission(viewer.role, "ticket.update_any"):
             st.error("Нет прав на изменение заявок")
             return

@@ -13,6 +13,7 @@ TICKET_COLUMNS = [
     ("status", "Статус"),
     ("created_at", "Создана"),
     ("resolved_at", "Решена"),
+    ("resolution_text", "Текст решения"),
 ]
 
 USER_COLUMNS = [

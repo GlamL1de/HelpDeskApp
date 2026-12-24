@@ -10,7 +10,7 @@ VALID_ROLES = ("client", "agent", "admin")
 
 
 def register_user(repo: Repository, name: str, email: str, role: str = "client",
-                  password: str = None, username: str = None) -> User:
+                  password: str = None, username: str = None, actor: str = None) -> User:
     if not name or not name.strip():
         raise ValueError("Имя обязательно")
     if not email or "@" not in email:
@@ -36,21 +36,21 @@ def register_user(repo: Repository, name: str, email: str, role: str = "client",
     )
     draft.id = repo.next_id("user")
     repo.users.append(draft)
-    log_action(repo, "create", "user", draft.id, "success",
-               user_id=draft.id, after=draft.to_dict())
+    after = {"id": draft.id, "name": draft.name, "email": draft.email, "role": draft.role}
+    log_action(repo, "create", "user", draft.id, "success", user_id=actor.id if actor else draft.id, after=after)
     repo.save()
     return draft
 
 
 def register_account(repo: Repository, username: str, password: str,
-                     name: str, email: str, role: str = "client") -> User:
+                     name: str, email: str, role: str = "client", actor: str = None) -> User:
     """Регистрация с логином и паролем."""
     if not username or not username.strip():
         raise ValueError("Логин обязателен")
     if not password or len(password) < 6:
         raise ValueError("Пароль минимум 6 символов")
     return register_user(repo, name, email, role,
-                         password=password, username=username)
+                         password=password, username=username, actor=actor)
 
 
 def authenticate(repo: Repository, username: str, password: str) -> User:

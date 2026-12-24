@@ -34,3 +34,17 @@ def require_comment(repo, comment_id: int) -> Comment:
     if comment is None:
         raise ValueError(f"Комментарий {comment_id} не найден")
     return comment
+
+
+def ticket_available_to(ticket, actor):
+    if actor is None:
+        return True
+    if actor.role == "admin":
+        return True
+    if actor.role == "agent":
+        return (ticket.assignee_id == actor.id
+                or ticket.author_id == actor.id
+                or (ticket.status == "new" and ticket.assignee_id is None))
+    if actor.role == "client":
+        return ticket.author_id == actor.id
+    return False

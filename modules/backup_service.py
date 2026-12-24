@@ -4,7 +4,7 @@ from pathlib import Path
 
 from modules.audit_service import log_action
 from modules.rbac import require_permission
-
+from models import User, Ticket, Comment
 
 DEFAULT_BACKUPS_DIR = Path("storage/backups")
 
@@ -48,11 +48,36 @@ def verify_backup(path):
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as e:
         return False, f"Файл не читается как JSON: {e}"
+
     for key in ("users", "tickets", "comments"):
         if key not in raw:
             return False, f"Отсутствует раздел '{key}'"
-    return True, "OK"
+        if not isinstance(raw[key], list):
+            return False, f"Раздел '{key}' должен быть списком"
 
+    try:
+        users = [User.from_dict(x) for x in raw["users"]]
+        tickets = [Ticket.from_dict(x) for x in raw["tickets"]]
+        comments = [Comment.from_dict(x) for x in raw["comments"]]
+    except (KeyError, TypeError, ValueError) as e:
+        return False, f"Некорректная структура записи: {e}"
+
+    user_ids = {u.id for u in users}
+    ticket_ids = {t.id for t in tickets}
+
+    for t in tickets:
+        if t.author_id not in user_ids:
+            return False, f"Заявка #{t.id}: автор {t.author_id} не найден"
+        if t.assignee_id is not None and t.assignee_id not in user_ids:
+            return False, f"Заявка #{t.id}: исполнитель {t.assignee_id} не найден"
+
+    for c in comments:
+        if c.ticket_id not in ticket_ids:
+            return False, f"Комментарий #{c.id}: заявка {c.ticket_id} не найдена"
+        if c.author_id not in user_ids:
+            return False, f"Комментарий #{c.id}: автор {c.author_id} не найден"
+
+    return True, "OK"
 
 def restore_backup(repo, backup_path, actor=None, backups_dir=None):
     if actor is not None:

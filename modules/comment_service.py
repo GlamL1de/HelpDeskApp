@@ -1,6 +1,6 @@
 from models import Comment
 from storage.repository import Repository
-from modules.helpers import require_user, require_ticket, require_comment
+from modules.helpers import require_user, require_ticket, require_comment, ticket_available_to
 from modules.audit_service import log_action
 from modules.notification_service import create_notification
 from modules.rbac import require_permission
@@ -8,9 +8,11 @@ from modules.rbac import require_permission
 
 def add_comment(repo: Repository, ticket_id: int, author_id: int, text: str,
                 actor=None) -> Comment:
+    ticket = require_ticket(repo, ticket_id)
     if actor is not None:
         require_permission(actor.role, "ticket.comment")
-    ticket = require_ticket(repo, ticket_id)
+        if not ticket_available_to(ticket, actor):
+            raise PermissionError("Нет доступа к заявке")
     require_user(repo, author_id)
 
     if ticket.status in ("closed", "archived"):
@@ -25,8 +27,8 @@ def add_comment(repo: Repository, ticket_id: int, author_id: int, text: str,
     draft.id = repo.next_id("comment")
     repo.comments.append(draft)
     log_action(repo, "create", "comment", draft.id, "success",
-               user_id=author_id, after={"ticket_id": ticket_id, "text": draft.text})
-    # Уведомления автору и исполнителю, кроме самого комментатора
+               user_id=actor.id if actor else author_id,
+               after={"ticket_id": ticket_id, "text": draft.text})
     targets = set()
     if ticket.author_id != author_id:
         targets.add(ticket.author_id)
@@ -37,7 +39,6 @@ def add_comment(repo: Repository, ticket_id: int, author_id: int, text: str,
                             f"Новый комментарий к заявке #{ticket.id}")
     repo.save()
     return draft
-
 
 def get_ticket_comments(repo: Repository, ticket_id: int):
     return [c for c in repo.comments if c.ticket_id == ticket_id]

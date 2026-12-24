@@ -1,6 +1,6 @@
 from models import Ticket, VALID_PRIORITIES, now_iso
 from storage.repository import Repository
-from modules.helpers import require_user, require_ticket
+from modules.helpers import require_user, require_ticket, ticket_available_to
 from modules.audit_service import log_action
 from modules.notification_service import create_notification
 from modules.rbac import require_permission
@@ -61,7 +61,7 @@ def create_ticket(repo: Repository, author_id: int, title: str, description: str
     draft.id = repo.next_id("ticket")
     repo.tickets.append(draft)
     log_action(repo, "create", "ticket", draft.id, "success",
-               user_id=author_id, after=draft.to_dict())
+               user_id=actor.id if actor else author_id, after=draft.to_dict())
     repo.save()
     return draft
 
@@ -75,20 +75,22 @@ def assign_ticket(repo: Repository, ticket_id: int, agent_id: int,
         agent = require_user(repo, agent_id)
         if agent.role not in ("agent", "admin"):
             raise ValueError("Пользователь не является агентом")
+        if agent.is_blocked:
+            raise ValueError("Агент заблокирован")
         if ticket.status != "new":
             raise ValueError("Взять в работу можно только новую заявку")
         before = {"status": ticket.status, "assignee_id": ticket.assignee_id}
         ticket.assignee_id = agent.id
         ticket.status = "in_progress"
         log_action(repo, "assign", "ticket", ticket.id, "success",
-                   user_id=agent.id, before=before,
+               user_id=actor.id if actor else agent_id, before=before,
                    after={"status": ticket.status, "assignee_id": ticket.assignee_id})
         create_notification(repo, agent.id, "ticket_assigned",
                             f"Вам назначена заявка #{ticket.id}: {ticket.title}")
         repo.save()
         return ticket
     except ValueError as e:
-        log_action(repo, "assign", "ticket", ticket_id, f"error: {e}", user_id=agent_id)
+        log_action(repo, "assign", "ticket", ticket_id, f"error: {e}", user_id=actor.id if actor else agent_id)
         repo.save()
         raise
 
@@ -111,36 +113,42 @@ def resolve_ticket(repo: Repository, ticket_id: int, agent_id: int,
         before = {"status": ticket.status, "resolved_at": ticket.resolved_at}
         ticket.status = "resolved"
         ticket.resolved_at = now_iso()
+        ticket.resolution_text = resolution_text.strip()
         log_action(repo, "resolve", "ticket", ticket.id, "success",
-                   user_id=agent.id, before=before,
-                   after={"status": ticket.status, "resolved_at": ticket.resolved_at})
+               user_id=actor.id if actor else agent_id,
+               before=before,
+               after={"status": ticket.status,
+                      "resolved_at": ticket.resolved_at,
+                      "resolution_text": ticket.resolution_text})
         if ticket.author_id != agent.id:
             create_notification(repo, ticket.author_id, "ticket_resolved",
                                 f"Заявка #{ticket.id} решена")
         repo.save()
         return ticket
     except ValueError as e:
-        log_action(repo, "resolve", "ticket", ticket_id, f"error: {e}", user_id=agent_id)
+        log_action(repo, "resolve", "ticket", ticket_id, f"error: {e}", user_id=actor.id if actor else agent_id)
         repo.save()
         raise
 
 
 def close_ticket(repo: Repository, ticket_id: int, actor=None) -> Ticket:
+    ticket = require_ticket(repo, ticket_id)
     if actor is not None:
         require_permission(actor.role, "ticket.close")
-    ticket = require_ticket(repo, ticket_id)
+        if not ticket_available_to(ticket, actor):
+            raise PermissionError("Нет доступа к заявке")
     if ticket.status != "resolved":
         raise ValueError("Закрыть можно только решённую заявку")
     before = {"status": ticket.status}
     ticket.status = "closed"
     log_action(repo, "close", "ticket", ticket.id, "success",
-               before=before, after={"status": ticket.status})
+               user_id=actor.id if actor else None, before=before,
+               after={"status": ticket.status})
     if ticket.author_id != (actor.id if actor else None):
         create_notification(repo, ticket.author_id, "ticket_closed",
                             f"Заявка #{ticket.id} закрыта")
     repo.save()
     return ticket
-
 
 def archive_ticket(repo: Repository, ticket_id: int, actor=None) -> Ticket:
     if actor is not None:
@@ -184,6 +192,8 @@ def update_ticket(repo: Repository, ticket_id: int, *, title=None, description=N
                   category=None, priority=None, actor=None) -> Ticket:
     ticket = require_ticket(repo, ticket_id)
     if actor is not None:
+        if not ticket_available_to(ticket, actor):
+            raise PermissionError("Нет доступа к заявке")
         if ticket.author_id == actor.id:
             require_permission(actor.role, "ticket.update_own")
         else:
